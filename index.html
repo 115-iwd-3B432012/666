@@ -1,0 +1,2032 @@
+!DOCTYPE html
+html lang=zh-Hant
+head
+    meta charset=UTF-8 
+    meta name=viewport content=width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no 
+    title風鈴町  3D 開放小鎮漫遊與互動世界title
+    script src=httpscdn.tailwindcss.comscript
+    script src=httpscdnjs.cloudflare.comajaxlibsthree.jsr128three.min.jsscript
+    script src=httpscdn.jsdelivr.netnpmthree@0.128.0examplesjscontrolsOrbitControls.jsscript
+    script src=httpsunpkg.comlucide@latestscript
+    link href=httpsfonts.googleapis.comcss2family=Noto+Sans+TCwght@400;500;700;900&family=JetBrains+Monowght@500;700&display=swap rel=stylesheet 
+    style
+        html, body {
+            margin 0;
+            padding 0;
+            width 100%;
+            height 100%;
+            overflow hidden;
+            background-color #0f172a;
+            font-family 'Noto Sans TC', sans-serif;
+            user-select none;
+            -webkit-user-select none;
+            -webkit-tap-highlight-color transparent;
+        }
+        #town-canvas-wrap {
+            position fixed;
+            inset 0;
+            z-index 1;
+        }
+        .hud-glass {
+            background rgba(15, 23, 42, 0.62);
+            backdrop-filter blur(14px);
+            -webkit-backdrop-filter blur(14px);
+            border 1px solid rgba(255, 255, 255, 0.14);
+            box-shadow 0 10px 30px rgba(0, 0, 0, 0.35);
+        }
+        .hud-btn {
+            background rgba(255, 255, 255, 0.08);
+            border 1px solid rgba(255, 255, 255, 0.15);
+            transition all 0.2s ease;
+        }
+        .hud-btnhover {
+            background rgba(251, 191, 36, 0.22);
+            border-color rgba(251, 191, 36, 0.55);
+        }
+        .hud-btn.active {
+            background linear-gradient(135deg, rgba(245, 158, 11, 0.85), rgba(234, 88, 12, 0.85));
+            border-color #fde68a;
+            color #fffbeb;
+            box-shadow 0 0 14px rgba(245, 158, 11, 0.45);
+        }
+        .mono-num {
+            font-family 'JetBrains Mono', monospace;
+        }
+        #toast-banner {
+            transition all 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+        -webkit-scrollbar {
+            width 5px;
+        }
+        -webkit-scrollbar-track {
+            background rgba(15, 23, 42, 0.25);
+        }
+        -webkit-scrollbar-thumb {
+            background rgba(148, 163, 184, 0.35);
+            border-radius 999px;
+        }
+    style
+head
+body class=text-slate-100 antialiased
+
+    !-- 3D 場景容器 --
+    div id=town-canvas-wrapdiv
+
+    !-- 3D 互動點浮動提示標籤層 --
+    div id=world-prompts-layer class=fixed inset-0 pointer-events-none z-10 overflow-hiddendiv
+
+    !-- 輕量非阻斷訊息提示條 (取代 alertconfirm) --
+    div id=toast-banner class=fixed top-20 left-12 -translate-x-12 z-40 hud-glass px-4 py-2 rounded-2xl text-xs smtext-sm font-medium text-amber-200 border border-amber-40040 opacity-0 -translate-y-3 pointer-events-none flex items-center gap-2 max-w-[90vw] text-center
+        i data-lucide=sparkles class=w-4 h-4 text-amber-300 shrink-0i
+        span id=toast-text歡迎來到風鈴町！span
+    div
+
+    !-- 左上角狀態 HUD --
+    header class=fixed top-3 left-3 z-20 flex flex-col gap-2 max-w-[calc(100vw-138px)] smmax-w-xs pointer-events-none
+        div class=hud-glass p-3 smp-3.5 rounded-2xl pointer-events-auto
+            div class=flex items-center justify-between gap-2 mb-2
+                div class=flex items-center gap-2 min-w-0
+                    div class=w-8 h-8 rounded-xl bg-gradient-to-br from-amber-400 to-orange-600 flex items-center justify-center shadow-md shrink-0
+                        i data-lucide=bell class=w-4 h-4 text-slate-950i
+                    div
+                    div class=min-w-0
+                        h1 class=text-xs smtext-sm font-black tracking-wide text-white truncate風鈴町  開放小鎮h1
+                        div class=flex items-center gap-1.5 text-[11px] text-amber-300
+                            span id=char-state-dot class=w-2 h-2 rounded-full bg-emerald-400span
+                            span id=char-state-label狀態：站立待命span
+                        div
+                    div
+                div
+                button id=mute-toggle-btn onclick=toggleAudioMute() class=hud-btn p-2 rounded-xl text-amber-200 shrink-0 title=靜音  開啟音效
+                    i id=mute-icon data-lucide=volume-2 class=w-4 h-4i
+                button
+            div
+
+            !-- 收集星星與許願計數 --
+            div class=grid grid-cols-2 gap-2 text-xs
+                div class=bg-slate-95055 rounded-xl px-2.5 py-1.5 border border-white10 flex items-center justify-between
+                    span class=text-slate-300 flex items-center gap-1
+                        i data-lucide=star class=w-3.5 h-3.5 text-amber-300i 星星光點
+                    span
+                    span id=orb-counter class=mono-num font-bold text-amber-3000  8span
+                div
+                div class=bg-slate-95055 rounded-xl px-2.5 py-1.5 border border-white10 flex items-center justify-between
+                    span class=text-slate-300 flex items-center gap-1
+                        i data-lucide=droplets class=w-3.5 h-3.5 text-sky-300i 許願次數
+                    span
+                    span id=wish-counter class=mono-num font-bold text-sky-3000span
+                div
+            div
+
+            !-- 活力  飲品 Buff 進度條 --
+            div class=mt-2
+                div class=flex justify-between text-[10px] text-slate-300 mb-1
+                    span id=stamina-label探險活力span
+                    span id=buff-badge class=text-emerald-300 font-medium hidden⚡ 汽水活力加速中span
+                div
+                div class=w-full h-1.5 bg-slate-900 rounded-full overflow-hidden
+                    div id=stamina-bar class=h-full bg-gradient-to-r from-emerald-400 to-amber-300 transition-all duration-200 style=width 100%div
+                div
+            div
+        div
+
+        !-- 快捷功能列：時段切換、風鈴鐘樓、告示牌 --
+        div class=flex flex-wrap items-center gap-1.5 pointer-events-auto
+            div class=hud-glass p-1 rounded-xl flex items-center gap-0.5 text-[11px]
+                button id=tod-day onclick=setTimeOfDay('day') class=hud-btn active px-2 py-1 rounded-lg flex items-center gap-1 title=晴朗午後
+                    i data-lucide=sun class=w-3.5 h-3.5 text-amber-300i
+                    span class=hidden sminline午後span
+                button
+                button id=tod-dusk onclick=setTimeOfDay('dusk') class=hud-btn px-2 py-1 rounded-lg flex items-center gap-1 title=黃昏晚霞
+                    i data-lucide=sunset class=w-3.5 h-3.5 text-orange-400i
+                    span class=hidden sminline黃昏span
+                button
+                button id=tod-night onclick=setTimeOfDay('night') class=hud-btn px-2 py-1 rounded-lg flex items-center gap-1 title=星夜微光
+                    i data-lucide=moon class=w-3.5 h-3.5 text-indigo-300i
+                    span class=hidden sminline星夜span
+                button
+            div
+
+            button onclick=openChimeDrawer() class=hud-glass hud-btn px-2.5 py-1.5 rounded-xl text-[11px] font-medium flex items-center gap-1 text-amber-200
+                i data-lucide=music class=w-3.5 h-3.5 text-amber-300i
+                span風鈴琴鍵span
+            button
+
+            button onclick=openBulletinModal() class=hud-glass hud-btn px-2.5 py-1.5 rounded-xl text-[11px] font-medium flex items-center gap-1 text-sky-200
+                i data-lucide=clipboard-list class=w-3.5 h-3.5 text-sky-300i
+                span告示牌span
+            button
+        div
+    header
+
+    !-- 右上角迷你雷達地圖 --
+    aside class=fixed top-3 right-3 z-20 pointer-events-auto
+        div class=hud-glass p-2.5 rounded-2xl flex flex-col items-center
+            div class=w-full flex items-center justify-between text-[10px] text-slate-300 mb-1 px-0.5
+                span class=font-bold tracking-wider text-amber-200小鎮雷達span
+                span id=radar-time-label class=text-slate-400晴朗午後span
+            div
+            canvas id=radar-canvas width=108 height=108 class=rounded-xl bg-slate-95075 border border-white10canvas
+        div
+    aside
+
+    !-- 底部近距離互動提示與操作說明 --
+    div class=fixed bottom-4 left-12 -translate-x-12 z-20 flex flex-col items-center gap-2 w-[94vw] max-w-lg pointer-events-none
+        !-- 靠近互動點時出現的情境按鈕 --
+        button id=context-interact-btn onclick=triggerNearbyInteraction() class=pointer-events-auto hidden hud-glass px-5 py-2.5 rounded-2xl border border-amber-30060 bg-amber-50025 hoverbg-amber-50035 text-white font-bold text-xs smtext-sm shadow-lg shadow-amber-95050 flex items-center gap-2.5 transition transform hoverscale-105
+            span class=px-2 py-0.5 rounded-md bg-amber-400 text-slate-950 mono-num font-black text-xsEspan
+            span id=context-interact-label互動span
+        button
+
+        !-- 坐下休息時出現的起身提示 --
+        button id=stand-up-btn onclick=standUpFromBench() class=pointer-events-auto hidden hud-glass px-4 py-2 rounded-xl border border-emerald-30050 text-emerald-200 text-xs font-medium flex items-center gap-1.5
+            i data-lucide=footprints class=w-3.5 h-3.5i
+            span正在長椅休憩中 — 點擊或按 WASD 起身漫遊span
+        button
+
+        !-- 操作提示條 --
+        div class=hud-glass px-3.5 py-1.5 rounded-full text-[10px] smtext-xs text-slate-300 text-center hidden smblock
+            span class=text-amber-300 font-mediumWASD  方向鍵span 移動 ·
+            span class=text-amber-300 font-mediumShiftspan 奔跑 ·
+            span class=text-amber-300 font-medium空白鍵span 跳躍 ·
+            span class=text-amber-300 font-medium滑鼠拖曳span 轉視角 ·
+            span class=text-amber-300 font-mediumEspan 互動
+        div
+    div
+
+    !-- 觸控  滑鼠虛擬搖桿與動作鍵 (行動裝置與小螢幕輔助) --
+    div id=touch-controls class=fixed bottom-4 left-4 right-4 z-20 flex items-end justify-between pointer-events-none smhidden
+        !-- 左側虛擬搖桿 --
+        div id=joystick-zone class=pointer-events-auto relative w-24 h-24 rounded-full hud-glass border border-white20 flex items-center justify-center
+            div id=joystick-knob class=w-10 h-10 rounded-full bg-amber-40085 border-2 border-white shadow-lg transition-transform duration-75 style=transform translate(0px, 0px);div
+        div
+        !-- 右側跳躍與互動鍵 --
+        div class=pointer-events-auto flex flex-col gap-2
+            button onclick=triggerJump() class=hud-glass hud-btn w-12 h-12 rounded-full flex items-center justify-center text-xs font-bold text-amber-200
+                跳躍
+            button
+            button onclick=triggerNearbyInteraction() class=hud-glass hud-btn w-14 h-14 rounded-full flex items-center justify-center text-xs font-black text-slate-950 bg-amber-400 border-amber-200
+                互動
+            button
+        div
+    div
+
+    !-- 飲品 Dispense 卡片彈窗 --
+    div id=drink-card-modal class=fixed inset-0 z-40 flex items-center justify-center bg-slate-95065 backdrop-blur-sm p-4 hidden
+        div class=hud-glass max-w-sm w-full rounded-3xl p-6 text-center border border-amber-30040
+            div id=drink-badge-icon class=w-16 h-16 mx-auto mb-3 rounded-2xl bg-amber-40020 border border-amber-30040 flex items-center justify-center text-amber-300
+                i data-lucide=cup-soda class=w-8 h-8i
+            div
+            div class=text-[11px] mono-num text-amber-300 uppercase tracking-widest mb-1VENDING MACHINE DISPENSEDdiv
+            h3 id=drink-title class=text-lg font-bold text-white mb-2風鈴蜜桃氣泡飲h3
+            p id=drink-desc class=text-xs text-slate-300 leading-relaxed mb-4冰涼氣泡帶著淡淡水蜜桃清香！接下來 12 秒內奔跑速度與跳躍彈力獲得微幅提升。p
+            button onclick=closeDrinkCard() class=w-full py-2.5 rounded-xl bg-amber-400 hoverbg-amber-300 text-slate-950 font-bold text-xs transition
+                暢飲並繼續漫遊
+            button
+        div
+    div
+
+    !-- 風鈴鐘樓與街角鋼琴互動面板 --
+    div id=chime-modal class=fixed inset-0 z-40 flex items-center justify-center bg-slate-95065 backdrop-blur-sm p-4 hidden
+        div class=hud-glass max-w-md w-full rounded-3xl p-6 border border-amber-30040
+            div class=flex items-center justify-between mb-3
+                div class=flex items-center gap-2
+                    i data-lucide=music class=w-5 h-5 text-amber-300i
+                    h3 class=text-base font-bold text-white風鈴鐘樓與街角鋼琴h3
+                div
+                button onclick=closeChimeDrawer() class=p-1.5 rounded-xl bg-white10 hoverbg-white20 text-slate-300
+                    i data-lucide=x class=w-4 h-4i
+                button
+            div
+            p class=text-xs text-slate-300 mb-4點擊下方音符按鍵或按下鍵盤 span class=text-amber-300 mono-num font-bold1 ~ 6span，鐘樓會敲響清脆音色並釋放 3D 光環波紋！p
+            div class=grid grid-cols-6 gap-2 mb-3
+                button onclick=playChimeNote(0) class=hud-btn py-4 rounded-2xl flex flex-col items-center gap-1 hoverscale-105
+                    span class=text-sm font-black text-amber-300C4span
+                    span class=text-[10px] mono-num text-slate-400[1]span
+                button
+                button onclick=playChimeNote(1) class=hud-btn py-4 rounded-2xl flex flex-col items-center gap-1 hoverscale-105
+                    span class=text-sm font-black text-amber-300D4span
+                    span class=text-[10px] mono-num text-slate-400[2]span
+                button
+                button onclick=playChimeNote(2) class=hud-btn py-4 rounded-2xl flex flex-col items-center gap-1 hoverscale-105
+                    span class=text-sm font-black text-amber-300E4span
+                    span class=text-[10px] mono-num text-slate-400[3]span
+                button
+                button onclick=playChimeNote(3) class=hud-btn py-4 rounded-2xl flex flex-col items-center gap-1 hoverscale-105
+                    span class=text-sm font-black text-sky-300G4span
+                    span class=text-[10px] mono-num text-slate-400[4]span
+                button
+                button onclick=playChimeNote(4) class=hud-btn py-4 rounded-2xl flex flex-col items-center gap-1 hoverscale-105
+                    span class=text-sm font-black text-sky-300A4span
+                    span class=text-[10px] mono-num text-slate-400[5]span
+                button
+                button onclick=playChimeNote(5) class=hud-btn py-4 rounded-2xl flex flex-col items-center gap-1 hoverscale-105
+                    span class=text-sm font-black text-emerald-300C5span
+                    span class=text-[10px] mono-num text-slate-400[6]span
+                button
+            div
+            button onclick=playChimeArpeggio() class=w-full py-2 rounded-xl bg-amber-40020 hoverbg-amber-40030 border border-amber-30040 text-amber-200 text-xs font-bold transition
+                ♪ 演奏一段風鈴迎賓琶音
+            button
+        div
+    div
+
+    !-- 鎮民告示牌與留言板彈窗 --
+    div id=bulletin-modal class=fixed inset-0 z-40 flex items-center justify-center bg-slate-95065 backdrop-blur-sm p-4 hidden
+        div class=hud-glass max-w-md w-full rounded-3xl p-6 border border-sky-30040 max-h-[82vh] flex flex-col
+            div class=flex items-center justify-between mb-3 shrink-0
+                div class=flex items-center gap-2
+                    i data-lucide=clipboard-list class=w-5 h-5 text-sky-300i
+                    h3 class=text-base font-bold text-white風鈴町鎮民告示牌h3
+                div
+                button onclick=closeBulletinModal() class=p-1.5 rounded-xl bg-white10 hoverbg-white20 text-slate-300
+                    i data-lucide=x class=w-4 h-4i
+                button
+            div
+
+            !-- 小鎮公告 --
+            div class=bg-amber-50015 border border-amber-40030 rounded-2xl p-3 mb-3 text-xs text-amber-100 shrink-0
+                div class=font-bold text-amber-300 mb-0.5📢 鎮長公告div
+                p class=leading-relaxed歡迎來到風鈴町！小鎮各處散落著 strong8 顆星星光點strong，噴泉旁可許下心願，鐘樓則隨時歡迎大家彈奏音符。p
+            div
+
+            !-- 發表新留言 --
+            div class=flex gap-1.5 mb-3 shrink-0
+                input id=bulletin-input type=text maxlength=60 placeholder=寫下一則小鎮留言... onkeydown=if(event.key==='Enter') postBulletinNote() class=flex-1 bg-slate-95070 border border-white15 focusborder-sky-400 rounded-xl px-3 py-2 text-xs text-white placeholder-slate-400 outline-none 
+                button onclick=postBulletinNote() class=px-3.5 py-2 rounded-xl bg-sky-400 hoverbg-sky-300 text-slate-950 font-bold text-xs shrink-0 transition
+                    張貼
+                button
+            div
+
+            !-- 留言紀錄列表 --
+            div id=bulletin-list class=space-y-2 overflow-y-auto flex-1 pr-1 text-xs
+                !-- 由 JS 渲染 --
+            div
+        div
+    div
+
+    script
+         ==========================================
+         1. Web Audio API 音效與鐘樓合成器
+         ==========================================
+        class TownAudioEngine {
+            constructor() {
+                this.ctx = null;
+                this.master = null;
+                this.muted = false;
+                this.unlocked = false;
+            }
+
+            unlock() {
+                if (this.unlocked) {
+                    if (this.ctx && this.ctx.state === 'suspended') {
+                        this.ctx.resume();
+                    }
+                    return;
+                }
+                const AudioCtx = window.AudioContext  window.webkitAudioContext;
+                this.ctx = new AudioCtx();
+                this.master = this.ctx.createGain();
+                this.master.gain.value = 0.65;
+                this.master.connect(this.ctx.destination);
+                this.unlocked = true;
+            }
+
+            setMuted(flag) {
+                this.muted = flag;
+                if (this.master && this.ctx) {
+                    this.master.gain.setTargetAtTime(this.muted  0  0.65, this.ctx.currentTime, 0.05);
+                }
+            }
+
+            playFootstep(sprinting = false) {
+                if (!this.unlocked  this.muted) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'triangle';
+                const baseFreq = sprinting  145 + Math.random()  25  115 + Math.random()  20;
+                osc.frequency.setValueAtTime(baseFreq, now);
+                osc.frequency.exponentialRampToValueAtTime(52, now + 0.065);
+
+                gain.gain.setValueAtTime(0.0001, now);
+                gain.gain.linearRampToValueAtTime(sprinting  0.11  0.075, now + 0.01);
+                gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.07);
+
+                osc.connect(gain);
+                gain.connect(this.master);
+                osc.start(now);
+                osc.stop(now + 0.08);
+            }
+
+            playJump(isBoosted = false) {
+                if (!this.unlocked  this.muted) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                const startF = isBoosted  240  190;
+                osc.frequency.setValueAtTime(startF, now);
+                osc.frequency.exponentialRampToValueAtTime(startF  2.1, now + 0.18);
+
+                gain.gain.setValueAtTime(0.0001, now);
+                gain.gain.linearRampToValueAtTime(0.16, now + 0.02);
+                gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.2);
+
+                osc.connect(gain);
+                gain.connect(this.master);
+                osc.start(now);
+                osc.stop(now + 0.21);
+            }
+
+            playLand() {
+                if (!this.unlocked  this.muted) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(110, now);
+                osc.frequency.exponentialRampToValueAtTime(42, now + 0.09);
+
+                gain.gain.setValueAtTime(0.12, now);
+                gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.095);
+
+                osc.connect(gain);
+                gain.connect(this.master);
+                osc.start(now);
+                osc.stop(now + 0.1);
+            }
+
+            playVendingDispense() {
+                if (!this.unlocked  this.muted) return;
+                const now = this.ctx.currentTime;
+                 投幣叮咚聲 + 罐子滑落聲
+                [880, 1174.66].forEach((freq, i) = {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(freq, now + i  0.09);
+                    gain.gain.setValueAtTime(0.14, now + i  0.09);
+                    gain.gain.exponentialRampToValueAtTime(0.0001, now + i  0.09 + 0.22);
+                    osc.connect(gain);
+                    gain.connect(this.master);
+                    osc.start(now + i  0.09);
+                    osc.stop(now + i  0.09 + 0.24);
+                });
+
+                const thud = this.ctx.createOscillator();
+                const tGain = this.ctx.createGain();
+                thud.type = 'triangle';
+                thud.frequency.setValueAtTime(160, now + 0.26);
+                thud.frequency.exponentialRampToValueAtTime(55, now + 0.42);
+                tGain.gain.setValueAtTime(0.22, now + 0.26);
+                tGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.44);
+                thud.connect(tGain);
+                tGain.connect(this.master);
+                thud.start(now + 0.26);
+                thud.stop(now + 0.45);
+            }
+
+            playWishSplash() {
+                if (!this.unlocked  this.muted) return;
+                const now = this.ctx.currentTime;
+                 濾波水花聲
+                const len = Math.floor(this.ctx.sampleRate  0.45);
+                const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+                const ch = buf.getChannelData(0);
+                for (let i = 0; i  len; i++) {
+                    ch[i] = (Math.random()  2 - 1)  Math.pow(1 - i  len, 1.5);
+                }
+                const noise = this.ctx.createBufferSource();
+                noise.buffer = buf;
+                const bp = this.ctx.createBiquadFilter();
+                bp.type = 'bandpass';
+                bp.frequency.setValueAtTime(1200, now);
+                bp.frequency.exponentialRampToValueAtTime(2600, now + 0.35);
+                const nGain = this.ctx.createGain();
+                nGain.gain.setValueAtTime(0.22, now);
+                nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+                noise.connect(bp);
+                bp.connect(nGain);
+                nGain.connect(this.master);
+                noise.start(now);
+
+                 許願鈴聲
+                [523.25, 659.25, 783.99, 1046.5].forEach((f, idx) = {
+                    const osc = this.ctx.createOscillator();
+                    const g = this.ctx.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(f, now + 0.08 + idx  0.08);
+                    g.gain.setValueAtTime(0.11, now + 0.08 + idx  0.08);
+                    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.08 + idx  0.08 + 0.9);
+                    osc.connect(g);
+                    g.connect(this.master);
+                    osc.start(now + 0.08 + idx  0.08);
+                    osc.stop(now + 0.08 + idx  0.08 + 0.95);
+                });
+            }
+
+            playChimeTone(freq) {
+                if (!this.unlocked  this.muted) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const over = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                const overGain = this.ctx.createGain();
+
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(freq, now);
+
+                over.type = 'triangle';
+                over.frequency.setValueAtTime(freq  2, now);
+                overGain.gain.setValueAtTime(0.12, now);
+                overGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.5);
+
+                gain.gain.setValueAtTime(0.0001, now);
+                gain.gain.linearRampToValueAtTime(0.22, now + 0.015);
+                gain.gain.exponentialRampToValueAtTime(0.0001, now + 1.6);
+
+                osc.connect(gain);
+                over.connect(overGain);
+                overGain.connect(gain);
+                gain.connect(this.master);
+
+                osc.start(now);
+                over.start(now);
+                osc.stop(now + 1.65);
+                over.stop(now + 0.55);
+            }
+
+            playOrbPickup(count = 1) {
+                if (!this.unlocked  this.muted) return;
+                const now = this.ctx.currentTime;
+                const base = 440 + count  35;
+                [base, base  1.25, base  1.5].forEach((f, idx) = {
+                    const osc = this.ctx.createOscillator();
+                    const g = this.ctx.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(f, now + idx  0.07);
+                    g.gain.setValueAtTime(0.14, now + idx  0.07);
+                    g.gain.exponentialRampToValueAtTime(0.0001, now + idx  0.07 + 0.45);
+                    osc.connect(g);
+                    g.connect(this.master);
+                    osc.start(now + idx  0.07);
+                    osc.stop(now + idx  0.07 + 0.5);
+                });
+            }
+        }
+
+        const townAudio = new TownAudioEngine();
+
+         ==========================================
+         2. 程序化 Canvas 紋理產生器 (零外部圖片依賴)
+         ==========================================
+        function createCobblestoneTexture() {
+            const c = document.createElement('canvas');
+            c.width = 512;
+            c.height = 512;
+            const ctx = c.getContext('2d');
+            ctx.fillStyle = '#57534e';
+            ctx.fillRect(0, 0, 512, 512);
+
+            const rows = 8;
+            const cols = 8;
+            const w = 512  cols;
+            const h = 512  rows;
+
+            for (let r = 0; r  rows; r++) {
+                const offsetX = (r % 2)  (w  0.5);
+                for (let col = -1; col = cols; col++) {
+                    const shade = 115 + Math.floor(Math.random()  28);
+                    ctx.fillStyle = `rgb(${shade + 8}, ${shade + 4}, ${shade})`;
+                    ctx.beginPath();
+                    ctx.roundRect(col  w + offsetX + 3, r  h + 3, w - 6, h - 6, 10);
+                    ctx.fill();
+                }
+            }
+            const tex = new THREE.CanvasTexture(c);
+            tex.wrapS = THREE.RepeatWrapping;
+            tex.wrapT = THREE.RepeatWrapping;
+            tex.repeat.set(14, 14);
+            return tex;
+        }
+
+        function createVendingMachineTexture() {
+            const c = document.createElement('canvas');
+            c.width = 256;
+            c.height = 512;
+            const ctx = c.getContext('2d');
+
+            const grad = ctx.createLinearGradient(0, 0, 0, 512);
+            grad.addColorStop(0, '#ef4444');
+            grad.addColorStop(0.5, '#dc2626');
+            grad.addColorStop(1, '#991b1b');
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, 256, 512);
+
+             頂部招牌
+            ctx.fillStyle = '#fef08a';
+            ctx.fillRect(20, 22, 216, 48);
+            ctx.fillStyle = '#7f1d1d';
+            ctx.font = 'bold 24px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('RIN DRINKS', 128, 54);
+
+             飲料展示窗格
+            ctx.fillStyle = '#e0f2fe';
+            ctx.fillRect(22, 86, 212, 220);
+
+            const canColors = ['#38bdf8', '#fb7185', '#34d399', '#fbbf24', '#a78bfa', '#f97316'];
+            for (let row = 0; row  3; row++) {
+                for (let col = 0; col  4; col++) {
+                    const cx = 36 + col  47;
+                    const cy = 104 + row  66;
+                    ctx.fillStyle = canColors[(row  4 + col) % canColors.length];
+                    ctx.fillRect(cx, cy, 28, 42);
+                    ctx.fillStyle = '#ffffff';
+                    ctx.fillRect(cx + 4, cy + 14, 20, 10);
+                }
+            }
+
+             取物口
+            ctx.fillStyle = '#1e293b';
+            ctx.fillRect(36, 390, 184, 72);
+            ctx.strokeStyle = '#fbbf24';
+            ctx.lineWidth = 4;
+            ctx.strokeRect(36, 390, 184, 72);
+
+            return new THREE.CanvasTexture(c);
+        }
+
+        function createShopSignTexture(titleText, subText, bgHex = '#451a03') {
+            const c = document.createElement('canvas');
+            c.width = 512;
+            c.height = 140;
+            const ctx = c.getContext('2d');
+            ctx.fillStyle = bgHex;
+            ctx.fillRect(0, 0, 512, 140);
+            ctx.strokeStyle = '#fbbf24';
+            ctx.lineWidth = 8;
+            ctx.strokeRect(10, 10, 492, 120);
+
+            ctx.fillStyle = '#fef3c7';
+            ctx.font = 'bold 42px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(titleText, 256, 68);
+
+            ctx.fillStyle = '#fcd34d';
+            ctx.font = 'bold 22px sans-serif';
+            ctx.fillText(subText, 256, 108);
+
+            return new THREE.CanvasTexture(c);
+        }
+
+         ==========================================
+         3. Three.js 開放小鎮場景與角色控制器
+         ==========================================
+        let scene, camera, renderer, controls;
+        let sunLight, hemiLight, ambientLight;
+        let characterGroup, headGroup, leftArm, rightArm, leftLeg, rightLeg, scarfMesh, buffRingMesh;
+        let fountainWaterMesh, fountainSparkles = [], ambientParticles;
+        let streetlampBulbs = [], windowMeshes = [];
+        let chimeBellMesh, chimeRipples = [];
+        let starlightOrbs = [];  8 顆收集星星光點
+        let interactivePoints = [];  互動地標與物件
+        let colliders = [];  圓柱或方塊碰撞體 { type 'box''circle', ... }
+
+         小鎮狀態與統計
+        let collectedOrbIds = new Set();
+        let wishCount = 0;
+        let stamina = 100;
+        let buffTimer = 0;  飲品加速剩餘秒數
+        let isSitting = false;
+        let nearbyInteractable = null;
+
+         角色物理與動畫狀態
+        const charState = {
+            pos new THREE.Vector3(0, 0, 12),
+            velY 0,
+            yaw Math.PI,  面向北方 (-Z)
+            onGround true,
+            walkCycle 0,
+            stepSoundTimer 0
+        };
+
+         鍵盤與觸控搖桿輸入
+        const keys = {};
+        const joystickInput = { x 0, y 0, active false };
+
+         攝影機 Orbit 角度
+        let camYaw = 0;
+        let camPitch = 0.42;
+        let camDistance = 11.5;
+        let isDraggingCam = false;
+        let lastPointer = { x 0, y 0 };
+
+         時段氛圍目標色彩
+        let currentSkyHex = new THREE.Color(0x7dd3fc);
+        let targetSkyHex = new THREE.Color(0x7dd3fc);
+        let currentTimeOfDay = 'day';
+
+        function initTownScene() {
+            const container = document.getElementById('town-canvas-wrap');
+
+            scene = new THREE.Scene();
+            scene.background = currentSkyHex.clone();
+            scene.fog = new THREE.FogExp2(0xbae6fd, 0.011);
+
+            camera = new THREE.PerspectiveCamera(50, window.innerWidth  window.innerHeight, 0.1, 220);
+
+            renderer = new THREE.WebGLRenderer({ antialias true, powerPreference 'high-performance' });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            container.appendChild(renderer.domElement);
+
+            setupLighting();
+            buildTownGroundAndRoads();
+            buildPlazaFountain();
+            buildBakeryCafeShop();
+            buildVendingMachineAndBoard();
+            buildChimeBellPavilion();
+            buildParkBenchesAndTrees();
+            buildStreetlamps();
+            buildStarlightOrbs();
+            buildAmbientFloaters();
+            buildExplorerCharacter();
+
+            initBulletinStorage();
+            bindInputEvents();
+            setTimeOfDay('day');
+            showToast('歡迎來到風鈴町！使用 WASD 走動，靠近發光地標按 E 互動。');
+
+            animate();
+        }
+
+        function setupLighting() {
+            ambientLight = new THREE.AmbientLight(0xffffff, 0.55);
+            scene.add(ambientLight);
+
+            hemiLight = new THREE.HemisphereLight(0xbae6fd, 0x4d7c0f, 0.75);
+            scene.add(hemiLight);
+
+            sunLight = new THREE.DirectionalLight(0xfffbeb, 1.35);
+            sunLight.position.set(24, 38, 20);
+            sunLight.castShadow = true;
+            sunLight.shadow.mapSize.width = 2048;
+            sunLight.shadow.mapSize.height = 2048;
+            sunLight.shadow.camera.near = 5;
+            sunLight.shadow.camera.far = 110;
+            const d = 34;
+            sunLight.shadow.camera.left = -d;
+            sunLight.shadow.camera.right = d;
+            sunLight.shadow.camera.top = d;
+            sunLight.shadow.camera.bottom = -d;
+            scene.add(sunLight);
+        }
+
+        function addBoxCollider(x, z, halfW, halfD) {
+            colliders.push({ type 'box', x, z, halfW, halfD });
+        }
+
+        function addCircleCollider(x, z, radius) {
+            colliders.push({ type 'circle', x, z, radius });
+        }
+
+         1. 小鎮草地、石板路、斑馬線與中央廣場
+        function buildTownGroundAndRoads() {
+             綠色草地基底
+            const grassGeo = new THREE.PlaneGeometry(130, 130);
+            grassGeo.rotateX(-Math.PI  2);
+            const grassMat = new THREE.MeshStandardMaterial({ color 0x4d7c0f, roughness 0.9 });
+            const grass = new THREE.Mesh(grassGeo, grassMat);
+            grass.receiveShadow = true;
+            scene.add(grass);
+
+             中央圓形廣場石板
+            const plazaGeo = new THREE.CylinderGeometry(9.5, 9.8, 0.12, 36);
+            const cobbleTex = createCobblestoneTexture();
+            const plazaMat = new THREE.MeshStandardMaterial({ map cobbleTex, roughness 0.75 });
+            const plaza = new THREE.Mesh(plazaGeo, plazaMat);
+            plaza.position.y = 0.05;
+            plaza.receiveShadow = true;
+            scene.add(plaza);
+
+             十字石板街道
+            const roadMat = new THREE.MeshStandardMaterial({ map cobbleTex, roughness 0.8 });
+            const nsRoad = new THREE.Mesh(new THREE.BoxGeometry(6.4, 0.1, 68), roadMat);
+            nsRoad.position.set(0, 0.04, 0);
+            nsRoad.receiveShadow = true;
+
+            const ewRoad = new THREE.Mesh(new THREE.BoxGeometry(68, 0.1, 6.4), roadMat);
+            ewRoad.position.set(0, 0.04, 0);
+            ewRoad.receiveShadow = true;
+            scene.add(nsRoad, ewRoad);
+
+             斑馬線標記
+            const stripeMat = new THREE.MeshBasicMaterial({ color 0xf8fafc });
+            [-10.5, 10.5].forEach(zPos = {
+                for (let s = -2; s = 2; s++) {
+                    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.12, 1.4), stripeMat);
+                    stripe.position.set(s  1.1, 0.06, zPos);
+                    scene.add(stripe);
+                }
+            });
+        }
+
+         2. 互動點 #1：許願噴泉 (Town Plaza Fountain)
+        function buildPlazaFountain() {
+            const fx = 0, fz = 0;
+            const fGroup = new THREE.Group();
+            fGroup.position.set(fx, 0.1, fz);
+            scene.add(fGroup);
+
+            const stoneMat = new THREE.MeshStandardMaterial({ color 0xcbd5e1, roughness 0.65 });
+            const basin = new THREE.Mesh(new THREE.CylinderGeometry(3.3, 3.6, 0.85, 28), stoneMat);
+            basin.position.y = 0.42;
+            basin.castShadow = true;
+            basin.receiveShadow = true;
+            fGroup.add(basin);
+
+            const waterGeo = new THREE.CylinderGeometry(2.95, 2.95, 0.65, 28);
+            const waterMat = new THREE.MeshStandardMaterial({
+                color 0x38bdf8,
+                emissive 0x0284c7,
+                emissiveIntensity 0.25,
+                transparent true,
+                opacity 0.78,
+                roughness 0.15
+            });
+            fountainWaterMesh = new THREE.Mesh(waterGeo, waterMat);
+            fountainWaterMesh.position.y = 0.5;
+            fGroup.add(fountainWaterMesh);
+
+             中央噴泉雕塑柱
+            const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.65, 2.2, 16), stoneMat);
+            pillar.position.y = 1.1;
+            pillar.castShadow = true;
+            const topBowl = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 0.5, 0.35, 20), stoneMat);
+            topBowl.position.y = 2.1;
+            fGroup.add(pillar, topBowl);
+
+            addCircleCollider(fx, fz, 3.55);
+            registerInteractivePoint({
+                id 'fountain',
+                name '許願噴泉',
+                prompt '投幣許願',
+                x fx,
+                y 2.8,
+                z fz,
+                radius 5.4,
+                color 0x38bdf8,
+                onInteract () = {
+                    wishCount++;
+                    document.getElementById('wish-counter').textContent = wishCount;
+                    townAudio.playWishSplash();
+                    spawnFountainSparkles(fx, 1.3, fz);
+                    showToast(`💧 投入一枚閃亮硬幣！已累積 ${wishCount} 個小鎮願望。`);
+                }
+            });
+        }
+
+        function spawnFountainSparkles(x, y, z) {
+            for (let i = 0; i  18; i++) {
+                const m = new THREE.Mesh(
+                    new THREE.OctahedronGeometry(0.11, 0),
+                    new THREE.MeshBasicMaterial({ color i % 2 === 0  0xfde047  0x7dd3fc })
+                );
+                m.position.set(x + (Math.random() - 0.5)  2.2, y, z + (Math.random() - 0.5)  2.2);
+                m.userData = {
+                    vy 0.05 + Math.random()  0.06,
+                    vx (Math.random() - 0.5)  0.04,
+                    vz (Math.random() - 0.5)  0.04,
+                    life 1.0
+                };
+                scene.add(m);
+                fountainSparkles.push(m);
+            }
+        }
+
+         3. 烘焙咖啡屋店面與戶外露臺座位 (互動點 #5)
+        function buildBakeryCafeShop() {
+            const sx = -12.5, sz = -9.5;
+            const shopGroup = new THREE.Group();
+            shopGroup.position.set(sx, 0.05, sz);
+            scene.add(shopGroup);
+
+             奶油牆面與深木屋頂
+            const wallMat = new THREE.MeshStandardMaterial({ color 0xfef3c7, roughness 0.7 });
+            const body = new THREE.Mesh(new THREE.BoxGeometry(7.6, 4.4, 6.2), wallMat);
+            body.position.y = 2.2;
+            body.castShadow = true;
+            body.receiveShadow = true;
+            shopGroup.add(body);
+
+            const roofMat = new THREE.MeshStandardMaterial({ color 0x7c2d12, roughness 0.6 });
+            const roof = new THREE.Mesh(new THREE.ConeGeometry(5.9, 2.4, 4), roofMat);
+            roof.rotation.y = Math.PI  4;
+            roof.position.y = 5.6;
+            roof.castShadow = true;
+            shopGroup.add(roof);
+
+             店面招牌
+            const signTex = createShopSignTexture('風鈴烘焙咖啡', 'FRESH BREAD & POUR-OVER');
+            const signBoard = new THREE.Mesh(
+                new THREE.BoxGeometry(4.2, 1.05, 0.16),
+                new THREE.MeshBasicMaterial({ map signTex })
+            );
+            signBoard.position.set(0, 3.85, 3.18);
+            shopGroup.add(signBoard);
+
+             夜晚會發光的溫暖櫥窗
+            const winMat = new THREE.MeshStandardMaterial({
+                color 0xfde68a,
+                emissive 0xf59e0b,
+                emissiveIntensity 0.15,
+                roughness 0.2
+            });
+            [-2.1, 2.1].forEach(wx = {
+                const win = new THREE.Mesh(new THREE.BoxGeometry(1.7, 1.5, 0.12), winMat);
+                win.position.set(wx, 1.9, 3.12);
+                shopGroup.add(win);
+                windowMeshes.push(win);
+            });
+
+             建築碰撞體
+            addBoxCollider(sx, sz, 4.0, 3.3);
+
+             戶外露臺咖啡桌與可坐椅子 (互動點 #5)
+            const tx = -9.5, tz = -4.8;
+            const tableTop = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.95, 0.95, 0.1, 20),
+                new THREE.MeshStandardMaterial({ color 0x5c3a21, roughness 0.45 })
+            );
+            tableTop.position.set(tx, 0.9, tz);
+            tableTop.castShadow = true;
+            const tableLeg = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.1, 0.14, 0.85, 12),
+                new THREE.MeshStandardMaterial({ color 0x1e293b, metalness 0.6 })
+            );
+            tableLeg.position.set(tx, 0.45, tz);
+            scene.add(tableTop, tableLeg);
+            addCircleCollider(tx, tz, 0.9);
+
+             露臺椅座
+            const seatPos = { x tx + 1.35, y 0.55, z tz };
+            const chairSeat = new THREE.Mesh(
+                new THREE.BoxGeometry(0.75, 0.12, 0.75),
+                new THREE.MeshStandardMaterial({ color 0x92400e, roughness 0.5 })
+            );
+            chairSeat.position.set(seatPos.x, 0.5, seatPos.z);
+            chairSeat.castShadow = true;
+            scene.add(chairSeat);
+
+            registerInteractivePoint({
+                id 'cafe_seat',
+                name '露臺咖啡座',
+                prompt '坐下喝杯咖啡休息',
+                x seatPos.x,
+                y 1.7,
+                z seatPos.z,
+                radius 2.6,
+                color 0xfbbf24,
+                onInteract () = sitDownAtSpot(seatPos.x, 0.56, seatPos.z, -Math.PI  2, '在烘焙咖啡香中坐下休息，活力緩慢恢復中。')
+            });
+        }
+
+         4. 互動點 #2 自動販賣機 & 互動點 #3 鎮民告示牌
+        function buildVendingMachineAndBoard() {
+             --- 自動販賣機 (互動點 #2) ---
+            const vx = 6.2, vz = 6.8;
+            const vendTex = createVendingMachineTexture();
+            const vendBody = new THREE.Mesh(
+                new THREE.BoxGeometry(1.5, 2.5, 1.1),
+                [
+                    new THREE.MeshStandardMaterial({ color 0xb91c1c, roughness 0.4 }),
+                    new THREE.MeshStandardMaterial({ color 0xb91c1c, roughness 0.4 }),
+                    new THREE.MeshStandardMaterial({ color 0x991b1b, roughness 0.5 }),
+                    new THREE.MeshStandardMaterial({ color 0x1e293b }),
+                    new THREE.MeshStandardMaterial({ map vendTex, roughness 0.3 }),
+                    new THREE.MeshStandardMaterial({ color 0xb91c1c, roughness 0.4 })
+                ]
+            );
+            vendBody.position.set(vx, 1.3, vz);
+            vendBody.rotation.y = -0.55;
+            vendBody.castShadow = true;
+            scene.add(vendBody);
+            addBoxCollider(vx, vz, 0.95, 0.85);
+
+            const drinks = [
+                { name '風鈴蜜桃氣泡飲', desc '清甜水蜜桃氣泡在舌尖跳躍！接下來 12 秒奔跑速度與跳躍力提升。' },
+                { name '抹茶星雲拿鐵', desc '濃郁宇治抹茶與微甜奶香，瞬間補滿探險活力並帶來 12 秒疾走加成！' },
+                { name '琥珀檸檬蘇打', desc '酸爽檸檬與沁涼蘇打，提神醒腦，獲得 12 秒輕盈跳躍加成！' }
+            ];
+
+            registerInteractivePoint({
+                id 'vending',
+                name '復古自動販賣機',
+                prompt '投幣購買飲料',
+                x vx - 0.6,
+                y 2.8,
+                z vz + 0.6,
+                radius 3.1,
+                color 0xf87171,
+                onInteract () = {
+                    townAudio.playVendingDispense();
+                    stamina = 100;
+                    buffTimer = 12.0;
+                    updateStaminaUI();
+                    const pick = drinks[Math.floor(Math.random()  drinks.length)];
+                    document.getElementById('drink-title').textContent = pick.name;
+                    document.getElementById('drink-desc').textContent = pick.desc;
+                    document.getElementById('drink-card-modal').classList.remove('hidden');
+                }
+            });
+
+             --- 鎮民告示牌 (互動點 #3) ---
+            const bx = -6.2, bz = 6.8;
+            const boardGroup = new THREE.Group();
+            boardGroup.position.set(bx, 0.05, bz);
+            boardGroup.rotation.y = 0.55;
+            scene.add(boardGroup);
+
+            const postMat = new THREE.MeshStandardMaterial({ color 0x5c3a21, roughness 0.6 });
+            [-0.85, 0.85].forEach(px = {
+                const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 1.8, 10), postMat);
+                post.position.set(px, 0.9, 0);
+                post.castShadow = true;
+                boardGroup.add(post);
+            });
+            const noticePanel = new THREE.Mesh(
+                new THREE.BoxGeometry(2.0, 1.25, 0.14),
+                new THREE.MeshStandardMaterial({ color 0xfef08a, roughness 0.5 })
+            );
+            noticePanel.position.set(0, 1.45, 0);
+            noticePanel.castShadow = true;
+            boardGroup.add(noticePanel);
+            addBoxCollider(bx, bz, 1.05, 0.45);
+
+            registerInteractivePoint({
+                id 'bulletin',
+                name '鎮民告示牌',
+                prompt '查看與張貼留言',
+                x bx,
+                y 2.45,
+                z bz,
+                radius 3.1,
+                color 0x38bdf8,
+                onInteract () = openBulletinModal()
+            });
+        }
+
+         5. 互動點 #4：風鈴鐘樓與街角鋼琴涼亭 (Chime & Piano Pavilion)
+        const CHIME_FREQS = [261.63, 293.66, 329.63, 392.00, 440.00, 523.25];  C4, D4, E4, G4, A4, C5
+        let chimeNoteIdx = 0;
+
+        function buildChimeBellPavilion() {
+            const px = 11.5, pz = -9.0;
+            const pGroup = new THREE.Group();
+            pGroup.position.set(px, 0.05, pz);
+            scene.add(pGroup);
+
+            const woodMat = new THREE.MeshStandardMaterial({ color 0x451a03, roughness 0.5 });
+             四根涼亭柱
+            [[-1.8, -1.8], [1.8, -1.8], [-1.8, 1.8], [1.8, 1.8]].forEach(([cx, cz]) = {
+                const col = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 3.6, 12), woodMat);
+                col.position.set(cx, 1.8, cz);
+                col.castShadow = true;
+                pGroup.add(col);
+            });
+
+             鐘樓屋頂
+            const roof = new THREE.Mesh(
+                new THREE.ConeGeometry(3.2, 2.2, 4),
+                new THREE.MeshStandardMaterial({ color 0xd97706, roughness 0.45 })
+            );
+            roof.rotation.y = Math.PI  4;
+            roof.position.y = 4.7;
+            roof.castShadow = true;
+            pGroup.add(roof);
+
+             中央金色風鈴鐘體
+            chimeBellMesh = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.32, 0.58, 0.85, 20),
+                new THREE.MeshStandardMaterial({
+                    color 0xfbbf24,
+                    emissive 0xd97706,
+                    emissiveIntensity 0.3,
+                    metalness 0.7,
+                    roughness 0.25
+                })
+            );
+            chimeBellMesh.position.y = 2.85;
+            pGroup.add(chimeBellMesh);
+
+            addCircleCollider(px, pz, 2.4);
+
+            registerInteractivePoint({
+                id 'chime_pavilion',
+                name '風鈴鐘樓',
+                prompt '敲響風鈴  開啟琴鍵',
+                x px,
+                y 3.9,
+                z pz,
+                radius 4.2,
+                color 0xfbbf24,
+                onInteract () = {
+                    playChimeNote(chimeNoteIdx);
+                    chimeNoteIdx = (chimeNoteIdx + 1) % CHIME_FREQS.length;
+                    openChimeDrawer();
+                }
+            });
+        }
+
+        function playChimeNote(idx) {
+            townAudio.unlock();
+            const freq = CHIME_FREQS[idx % CHIME_FREQS.length];
+            townAudio.playChimeTone(freq);
+
+             鐘體擺動與擴散 3D 光環
+            if (chimeBellMesh) {
+                chimeBellMesh.userData.swing = 0.45;
+            }
+            const ring = new THREE.Mesh(
+                new THREE.RingGeometry(0.4, 0.62, 32),
+                new THREE.MeshBasicMaterial({
+                    color 0xfde047,
+                    side THREE.DoubleSide,
+                    transparent true,
+                    opacity 0.9
+                })
+            );
+            ring.rotation.x = -Math.PI  2;
+            ring.position.set(11.5, 2.85, -9.0);
+            ring.userData = { scale 1, opacity 0.9 };
+            scene.add(ring);
+            chimeRipples.push(ring);
+        }
+
+        function playChimeArpeggio() {
+            [0, 2, 3, 4, 5].forEach((nIdx, i) = {
+                setTimeout(() = playChimeNote(nIdx), i  190);
+            });
+        }
+
+         6. 公園長椅 (互動點 #5) 與小鎮樹木
+        function buildParkBenchesAndTrees() {
+            const benchSpot = { x 4.8, y 0.55, z -5.2 };
+            const benchGroup = new THREE.Group();
+            benchGroup.position.set(benchSpot.x, 0.05, benchSpot.z);
+            benchGroup.rotation.y = -0.4;
+            scene.add(benchGroup);
+
+            const woodMat = new THREE.MeshStandardMaterial({ color 0x78350f, roughness 0.55 });
+            const seat = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.12, 0.65), woodMat);
+            seat.position.y = 0.5;
+            seat.castShadow = true;
+            const back = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.55, 0.1), woodMat);
+            back.position.set(0, 0.8, -0.28);
+            back.rotation.x = -0.15;
+            back.castShadow = true;
+            benchGroup.add(seat, back);
+            addBoxCollider(benchSpot.x, benchSpot.z, 1.05, 0.55);
+
+            registerInteractivePoint({
+                id 'park_bench',
+                name '林蔭長椅',
+                prompt '坐下欣賞小鎮風景',
+                x benchSpot.x,
+                y 1.75,
+                z benchSpot.z,
+                radius 2.7,
+                color 0x34d399,
+                onInteract () = sitDownAtSpot(benchSpot.x, 0.56, benchSpot.z, -0.4, '坐在林蔭長椅上吹著微風，身心感到格外平靜。')
+            });
+
+             小鎮樹木
+            const treeCoords = [
+                [-14, 10], [14, 11], [-16, 2], [15, 2],
+                [-6, -15], [6, -15], [14, -15], [-15, -16]
+            ];
+            const trunkMat = new THREE.MeshStandardMaterial({ color 0x5c3a21, roughness 0.8 });
+            const crownMat = new THREE.MeshStandardMaterial({ color 0x15803d, roughness 0.7, flatShading true });
+
+            treeCoords.forEach(([tx, tz], idx) = {
+                const tGroup = new THREE.Group();
+                tGroup.position.set(tx, 0.05, tz);
+                const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.36, 2.2, 8), trunkMat);
+                trunk.position.y = 1.1;
+                trunk.castShadow = true;
+
+                const crown = new THREE.Mesh(
+                    new THREE.DodecahedronGeometry(1.75 + (idx % 2)  0.3, 0),
+                    crownMat
+                );
+                crown.position.y = 3.1;
+                crown.castShadow = true;
+
+                tGroup.add(trunk, crown);
+                scene.add(tGroup);
+                addCircleCollider(tx, tz, 0.65);
+            });
+        }
+
+         7. 街燈 (黃昏星夜自動亮起)
+        function buildStreetlamps() {
+            const lampCoords = [
+                [-4.2, 4.2], [4.2, 4.2], [-4.2, -4.2], [4.2, -4.2],
+                [-4.2, 13.5], [4.2, 13.5], [13.5, 4.2], [-13.5, -4.2]
+            ];
+            const poleMat = new THREE.MeshStandardMaterial({ color 0x1e293b, metalness 0.7, roughness 0.35 });
+
+            lampCoords.forEach(([lx, lz]) = {
+                const lGroup = new THREE.Group();
+                lGroup.position.set(lx, 0.05, lz);
+
+                const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 3.8, 10), poleMat);
+                pole.position.y = 1.9;
+                pole.castShadow = true;
+
+                const bulbMat = new THREE.MeshStandardMaterial({
+                    color 0xfef08a,
+                    emissive 0xf59e0b,
+                    emissiveIntensity 0.1,
+                    roughness 0.2
+                });
+                const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.26, 14, 14), bulbMat);
+                bulb.position.y = 3.92;
+
+                lGroup.add(pole, bulb);
+                scene.add(lGroup);
+                streetlampBulbs.push(bulb);
+                addCircleCollider(lx, lz, 0.28);
+            });
+        }
+
+         8. 互動點 #6：8 顆收集星星光點 (Town Starlight Orbs)
+        function buildStarlightOrbs() {
+            const orbLocations = [
+                { x 0, y 2.7, z 4.5 },
+                { x -3.5, y 1.2, z 9.5 },
+                { x 3.5, y 1.2, z 9.5 },
+                { x -8.2, y 1.2, z -2.5 },
+                { x 9.2, y 1.2, z -6.5 },
+                { x 0, y 1.2, z -13.5 },
+                { x 11.5, y 1.3, z -5.8 },
+                { x -12.5, y 1.4, z -5.2 }
+            ];
+
+            orbLocations.forEach((loc, idx) = {
+                const orbMesh = new THREE.Mesh(
+                    new THREE.OctahedronGeometry(0.38, 0),
+                    new THREE.MeshStandardMaterial({
+                        color 0xfef08a,
+                        emissive 0xf59e0b,
+                        emissiveIntensity 0.75,
+                        roughness 0.15
+                    })
+                );
+                orbMesh.position.set(loc.x, loc.y, loc.z);
+                orbMesh.userData = { id idx, baseY loc.y, phase idx  0.9, collected false };
+                scene.add(orbMesh);
+                starlightOrbs.push(orbMesh);
+            });
+        }
+
+        function collectStarlightOrb(orbMesh) {
+            const id = orbMesh.userData.id;
+            if (collectedOrbIds.has(id)) return;
+            collectedOrbIds.add(id);
+            orbMesh.visible = false;
+
+            const n = collectedOrbIds.size;
+            document.getElementById('orb-counter').textContent = `${n}  ${starlightOrbs.length}`;
+            townAudio.playOrbPickup(n);
+            spawnFountainSparkles(orbMesh.position.x, orbMesh.position.y, orbMesh.position.z);
+
+            if (n === starlightOrbs.length) {
+                showToast('🌟 太棒了！你已集齊風鈴町全部 8 顆星星光點！');
+            } else {
+                showToast(`✨ 收集到一顆星星光點！(${n}  ${starlightOrbs.length})`);
+            }
+        }
+
+         9. 環境飄浮微粒 (花瓣  螢火蟲)
+        function buildAmbientFloaters() {
+            const count = 140;
+            const geo = new THREE.BufferGeometry();
+            const pos = new Float32Array(count  3);
+            for (let i = 0; i  count  3; i += 3) {
+                pos[i] = (Math.random() - 0.5)  44;
+                pos[i + 1] = 0.5 + Math.random()  10;
+                pos[i + 2] = (Math.random() - 0.5)  44;
+            }
+            geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+            const mat = new THREE.PointsMaterial({
+                color 0xfef08a,
+                size 0.18,
+                transparent true,
+                opacity 0.75
+            });
+            ambientParticles = new THREE.Points(geo, mat);
+            scene.add(ambientParticles);
+        }
+
+         10. 關節式 3D 探險家角色
+        function buildExplorerCharacter() {
+            characterGroup = new THREE.Group();
+            characterGroup.position.copy(charState.pos);
+            scene.add(characterGroup);
+
+            const tunicMat = new THREE.MeshStandardMaterial({ color 0x0284c7, roughness 0.55 });
+            const skinMat = new THREE.MeshStandardMaterial({ color 0xffedd5, roughness 0.5 });
+            const pantsMat = new THREE.MeshStandardMaterial({ color 0x1e293b, roughness 0.7 });
+            const scarfMat = new THREE.MeshStandardMaterial({ color 0xf97316, roughness 0.5 });
+
+             軀幹
+            const torso = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.72, 0.34), tunicMat);
+            torso.position.y = 1.02;
+            torso.castShadow = true;
+            characterGroup.add(torso);
+
+             圍巾
+            scarfMesh = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.16, 0.4), scarfMat);
+            scarfMesh.position.set(0, 1.38, 0);
+            characterGroup.add(scarfMesh);
+
+             頭部群組
+            headGroup = new THREE.Group();
+            headGroup.position.set(0, 1.46, 0);
+            const headMesh = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.52, 0.52), skinMat);
+            headMesh.position.y = 0.26;
+            headMesh.castShadow = true;
+            const capMesh = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.32, 0.34, 0.16, 16),
+                scarfMat
+            );
+            capMesh.position.set(0, 0.54, 0.03);
+            headGroup.add(headMesh, capMesh);
+            characterGroup.add(headGroup);
+
+             左手與右手
+            const armGeo = new THREE.BoxGeometry(0.18, 0.58, 0.18);
+            armGeo.translate(0, -0.24, 0);
+            leftArm = new THREE.Mesh(armGeo, tunicMat);
+            leftArm.position.set(-0.4, 1.32, 0);
+            leftArm.castShadow = true;
+
+            rightArm = new THREE.Mesh(armGeo, tunicMat);
+            rightArm.position.set(0.4, 1.32, 0);
+            rightArm.castShadow = true;
+            characterGroup.add(leftArm, rightArm);
+
+             左腿與右腿
+            const legGeo = new THREE.BoxGeometry(0.21, 0.62, 0.21);
+            legGeo.translate(0, -0.31, 0);
+            leftLeg = new THREE.Mesh(legGeo, pantsMat);
+            leftLeg.position.set(-0.16, 0.66, 0);
+            leftLeg.castShadow = true;
+
+            rightLeg = new THREE.Mesh(legGeo, pantsMat);
+            rightLeg.position.set(0.16, 0.66, 0);
+            rightLeg.castShadow = true;
+            characterGroup.add(leftLeg, rightLeg);
+
+             地面指示環與 Buff 加速光環
+            const groundRing = new THREE.Mesh(
+                new THREE.RingGeometry(0.42, 0.54, 24),
+                new THREE.MeshBasicMaterial({ color 0xfef08a, side THREE.DoubleSide, transparent true, opacity 0.55 })
+            );
+            groundRing.rotation.x = -Math.PI  2;
+            groundRing.position.y = 0.07;
+            characterGroup.add(groundRing);
+
+            buffRingMesh = new THREE.Mesh(
+                new THREE.RingGeometry(0.62, 0.76, 28),
+                new THREE.MeshBasicMaterial({ color 0x34d399, side THREE.DoubleSide, transparent true, opacity 0.85 })
+            );
+            buffRingMesh.rotation.x = -Math.PI  2;
+            buffRingMesh.position.y = 0.1;
+            buffRingMesh.visible = false;
+            characterGroup.add(buffRingMesh);
+        }
+
+         ==========================================
+         4. 互動點註冊、坐下休憩與 UI 面板
+         ==========================================
+        function registerInteractivePoint(cfg) {
+             在 3D 場景建立懸浮提示光標
+            const beacon = new THREE.Mesh(
+                new THREE.OctahedronGeometry(0.24, 0),
+                new THREE.MeshBasicMaterial({ color cfg.color, transparent true, opacity 0.85 })
+            );
+            beacon.position.set(cfg.x, cfg.y, cfg.z);
+            scene.add(beacon);
+
+             建立螢幕投影提示徽章
+            const tag = document.createElement('div');
+            tag.className = 'absolute -translate-x-12 -translate-y-full pointer-events-none transition-opacity duration-200 text-[10px] font-bold px-2 py-0.5 rounded-full hud-glass border border-white20 text-white whitespace-nowrap';
+            tag.textContent = cfg.name;
+            document.getElementById('world-prompts-layer').appendChild(tag);
+
+            interactivePoints.push({ ...cfg, beacon, tag });
+        }
+
+        function sitDownAtSpot(x, y, z, yaw, msg) {
+            if (isSitting) return;
+            isSitting = true;
+            charState.pos.set(x, y, z);
+            charState.yaw = yaw;
+            charState.velY = 0;
+            characterGroup.position.copy(charState.pos);
+            characterGroup.rotation.y = yaw;
+
+             坐姿腿部前屈
+            leftLeg.rotation.x = -Math.PI  2.2;
+            rightLeg.rotation.x = -Math.PI  2.2;
+            leftArm.rotation.x = -0.35;
+            rightArm.rotation.x = -0.35;
+
+            document.getElementById('stand-up-btn').classList.remove('hidden');
+            showToast(msg);
+        }
+
+        function standUpFromBench() {
+            if (!isSitting) return;
+            isSitting = false;
+            charState.pos.y = 0.05;
+            charState.pos.z += 0.85;
+            leftLeg.rotation.x = 0;
+            rightLeg.rotation.x = 0;
+            leftArm.rotation.x = 0;
+            rightArm.rotation.x = 0;
+            document.getElementById('stand-up-btn').classList.add('hidden');
+            showToast('起身繼續漫遊風鈴町！');
+        }
+
+        function triggerNearbyInteraction() {
+            townAudio.unlock();
+            if (nearbyInteractable && typeof nearbyInteractable.onInteract === 'function') {
+                nearbyInteractable.onInteract();
+            }
+        }
+
+        function triggerJump() {
+            townAudio.unlock();
+            if (isSitting) {
+                standUpFromBench();
+                return;
+            }
+            if (charState.onGround && stamina  5) {
+                const boosted = buffTimer  0;
+                charState.velY = boosted  9.6  7.8;
+                charState.onGround = false;
+                stamina = Math.max(0, stamina - 6);
+                updateStaminaUI();
+                townAudio.playJump(boosted);
+            }
+        }
+
+        function setTimeOfDay(mode) {
+            currentTimeOfDay = mode;
+            ['day', 'dusk', 'night'].forEach(m = {
+                document.getElementById(`tod-${m}`).classList.toggle('active', m === mode);
+            });
+
+            const labelEl = document.getElementById('radar-time-label');
+            const nightGlow = mode === 'night'  1.35  (mode === 'dusk'  0.75  0.08);
+            streetlampBulbs.forEach(b = {
+                b.material.emissiveIntensity = nightGlow;
+            });
+            windowMeshes.forEach(w = {
+                w.material.emissiveIntensity = mode === 'night'  1.15  (mode === 'dusk'  0.65  0.12);
+            });
+
+            if (mode === 'day') {
+                targetSkyHex.setHex(0x7dd3fc);
+                scene.fog.color.setHex(0xbae6fd);
+                sunLight.color.setHex(0xfffbeb);
+                sunLight.intensity = 1.35;
+                ambientLight.intensity = 0.58;
+                labelEl.textContent = '晴朗午後';
+            } else if (mode === 'dusk') {
+                targetSkyHex.setHex(0xfb923c);
+                scene.fog.color.setHex(0xfdba74);
+                sunLight.color.setHex(0xff7b54);
+                sunLight.intensity = 1.05;
+                ambientLight.intensity = 0.42;
+                labelEl.textContent = '黃昏晚霞';
+            } else {
+                targetSkyHex.setHex(0x090d16);
+                scene.fog.color.setHex(0x0f172a);
+                sunLight.color.setHex(0x93c5fd);
+                sunLight.intensity = 0.45;
+                ambientLight.intensity = 0.26;
+                labelEl.textContent = '星夜微光';
+            }
+        }
+
+        function toggleAudioMute() {
+            townAudio.unlock();
+            const nextMuted = !townAudio.muted;
+            townAudio.setMuted(nextMuted);
+            const icon = document.getElementById('mute-icon');
+            icon.setAttribute('data-lucide', nextMuted  'volume-x'  'volume-2');
+            lucide.createIcons();
+        }
+
+        function openChimeDrawer() {
+            document.getElementById('chime-modal').classList.remove('hidden');
+        }
+
+        function closeChimeDrawer() {
+            document.getElementById('chime-modal').classList.add('hidden');
+        }
+
+        function closeDrinkCard() {
+            document.getElementById('drink-card-modal').classList.add('hidden');
+        }
+
+         鎮民告示牌留言板 (localStorage 持久化)
+        const BULLETIN_STORAGE_KEY = 'kaze_rin_town_notes_v1';
+
+        function initBulletinStorage() {
+            let list = [];
+            try {
+                const raw = localStorage.getItem(BULLETIN_STORAGE_KEY);
+                list = raw  JSON.parse(raw)  [];
+            } catch (e) {
+                list = [];
+            }
+            if (!Array.isArray(list)  list.length === 0) {
+                list = [
+                    { author '小花', text '下午在咖啡座喝拿鐵好放鬆，窗邊微風很舒服！', time '今日 1420' },
+                    { author '阿仁', text '鐘樓的 E4 跟 G4 音色好清脆，晚上記得來聽聽。', time '今日 1605' }
+                ];
+                saveBulletinNotes(list);
+            }
+            renderBulletinNotes(list);
+        }
+
+        function saveBulletinNotes(list) {
+            try {
+                localStorage.setItem(BULLETIN_STORAGE_KEY, JSON.stringify(list));
+            } catch (e) {}
+        }
+
+        function renderBulletinNotes(list) {
+            const container = document.getElementById('bulletin-list');
+            container.innerHTML = '';
+            list.forEach(item = {
+                const card = document.createElement('div');
+                card.className = 'bg-slate-95060 border border-white10 rounded-2xl p-3';
+                card.innerHTML = `
+                    div class=flex items-center justify-between text-[10px] text-slate-400 mb-1
+                        span class=font-bold text-sky-300${escapeHtml(item.author)}span
+                        span${escapeHtml(item.time)}span
+                    div
+                    p class=text-xs text-slate-100 leading-relaxed${escapeHtml(item.text)}p
+                `;
+                container.appendChild(card);
+            });
+        }
+
+        function postBulletinNote() {
+            const input = document.getElementById('bulletin-input');
+            const text = input.value.trim();
+            if (!text) return;
+
+            let list = [];
+            try {
+                list = JSON.parse(localStorage.getItem(BULLETIN_STORAGE_KEY)  '[]');
+            } catch (e) {
+                list = [];
+            }
+
+            const now = new Date();
+            const timeStr = `${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}`;
+            list.unshift({ author '旅人', text, time timeStr });
+            list = list.slice(0, 20);
+            saveBulletinNotes(list);
+            renderBulletinNotes(list);
+
+            input.value = '';
+            townAudio.playOrbPickup(2);
+            showToast('📌 留言已張貼至風鈴町告示牌！');
+        }
+
+        function escapeHtml(str) {
+            return String(str)
+                .replace(&g, '&amp;')
+                .replace(g, '&lt;')
+                .replace(g, '&gt;')
+                .replace(g, '&quot;');
+        }
+
+        let toastTimeout = null;
+        function showToast(msg) {
+            const banner = document.getElementById('toast-banner');
+            document.getElementById('toast-text').textContent = msg;
+            banner.classList.remove('opacity-0', '-translate-y-3');
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() = {
+                banner.classList.add('opacity-0', '-translate-y-3');
+            }, 3200);
+        }
+
+        function updateStaminaUI() {
+            document.getElementById('stamina-bar').style.width = `${Math.max(0, Math.min(100, stamina))}%`;
+            const badge = document.getElementById('buff-badge');
+            if (buffTimer  0) {
+                badge.classList.remove('hidden');
+                badge.textContent = `⚡ 活力加速 ${buffTimer.toFixed(0)}s`;
+            } else {
+                badge.classList.add('hidden');
+            }
+        }
+
+         ==========================================
+         5. 鍵盤、滑鼠 Orbit 與虛擬搖桿事件綁定
+         ==========================================
+        function bindInputEvents() {
+            window.addEventListener('keydown', (e) = {
+                townAudio.unlock();
+                if (document.activeElement && ['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) {
+                    return;
+                }
+                keys[e.code] = true;
+
+                if (e.code === 'Space') {
+                    e.preventDefault();
+                    triggerJump();
+                } else if (e.code === 'KeyE') {
+                    triggerNearbyInteraction();
+                } else if (['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6'].includes(e.code)) {
+                    const idx = parseInt(e.code.replace('Digit', ''), 10) - 1;
+                    playChimeNote(idx);
+                }
+            });
+
+            window.addEventListener('keyup', (e) = {
+                keys[e.code] = false;
+            });
+
+             滑鼠拖曳環視相機 + 滾輪縮放
+            const dom = renderer.domElement;
+            dom.addEventListener('pointerdown', (e) = {
+                townAudio.unlock();
+                isDraggingCam = true;
+                lastPointer = { x e.clientX, y e.clientY };
+            });
+            window.addEventListener('pointermove', (e) = {
+                if (!isDraggingCam) return;
+                const dx = e.clientX - lastPointer.x;
+                const dy = e.clientY - lastPointer.y;
+                lastPointer = { x e.clientX, y e.clientY };
+                camYaw -= dx  0.0065;
+                camPitch = Math.max(0.16, Math.min(1.15, camPitch + dy  0.0055));
+            });
+            window.addEventListener('pointerup', () = {
+                isDraggingCam = false;
+            });
+            dom.addEventListener('wheel', (e) = {
+                e.preventDefault();
+                camDistance = Math.max(5.5, Math.min(20, camDistance + e.deltaY  0.008));
+            }, { passive false });
+
+             觸控虛擬搖桿
+            const zone = document.getElementById('joystick-zone');
+            const knob = document.getElementById('joystick-knob');
+            const maxRadius = 32;
+
+            function handleJoyMove(clientX, clientY) {
+                const rect = zone.getBoundingClientRect();
+                const cx = rect.left + rect.width  2;
+                const cy = rect.top + rect.height  2;
+                let dx = clientX - cx;
+                let dy = clientY - cy;
+                const dist = Math.hypot(dx, dy);
+                if (dist  maxRadius) {
+                    dx = (dx  dist)  maxRadius;
+                    dy = (dy  dist)  maxRadius;
+                }
+                knob.style.transform = `translate(${dx}px, ${dy}px)`;
+                joystickInput.x = dx  maxRadius;
+                joystickInput.y = dy  maxRadius;
+            }
+
+            zone.addEventListener('pointerdown', (e) = {
+                townAudio.unlock();
+                joystickInput.active = true;
+                zone.setPointerCapture(e.pointerId);
+                handleJoyMove(e.clientX, e.clientY);
+            });
+            zone.addEventListener('pointermove', (e) = {
+                if (!joystickInput.active) return;
+                handleJoyMove(e.clientX, e.clientY);
+            });
+            zone.addEventListener('pointerup', () = {
+                joystickInput.active = false;
+                joystickInput.x = 0;
+                joystickInput.y = 0;
+                knob.style.transform = 'translate(0px, 0px)';
+            });
+
+            window.addEventListener('resize', () = {
+                camera.aspect = window.innerWidth  window.innerHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+            });
+        }
+
+         ==========================================
+         6. 碰撞檢測、迷你雷達與主動畫迴圈
+         ==========================================
+        function resolvesCollision(nx, nz) {
+             小鎮邊界限制
+            const bound = 24.5;
+            let cx = Math.max(-bound, Math.min(bound, nx));
+            let cz = Math.max(-bound, Math.min(bound, nz));
+            const charR = 0.45;
+
+            for (const c of colliders) {
+                if (c.type === 'circle') {
+                    const dx = cx - c.x;
+                    const dz = cz - c.z;
+                    const dist = Math.hypot(dx, dz);
+                    const minDist = c.radius + charR;
+                    if (dist  minDist && dist  0.0001) {
+                        cx = c.x + (dx  dist)  minDist;
+                        cz = c.z + (dz  dist)  minDist;
+                    }
+                } else if (c.type === 'box') {
+                    const closestX = Math.max(c.x - c.halfW, Math.min(cx, c.x + c.halfW));
+                    const closestZ = Math.max(c.z - c.halfD, Math.min(cz, c.z + c.halfD));
+                    const dx = cx - closestX;
+                    const dz = cz - closestZ;
+                    const distSq = dx  dx + dz  dz;
+                    if (distSq  charR  charR) {
+                        const dist = Math.sqrt(distSq)  0.001;
+                        const push = charR - dist;
+                        cx += (dx  dist)  push;
+                        cz += (dz  dist)  push;
+                    }
+                }
+            }
+            return { x cx, z cz };
+        }
+
+        function updateCharacter(dt, elapsed) {
+            if (buffTimer  0) {
+                buffTimer = Math.max(0, buffTimer - dt);
+                updateStaminaUI();
+            }
+
+             計算移動方向輸入
+            let moveForward = 0;
+            let moveRight = 0;
+            if (keys['KeyW']  keys['ArrowUp']) moveForward += 1;
+            if (keys['KeyS']  keys['ArrowDown']) moveForward -= 1;
+            if (keys['KeyD']  keys['ArrowRight']) moveRight += 1;
+            if (keys['KeyA']  keys['ArrowLeft']) moveRight -= 1;
+
+            if (joystickInput.active) {
+                moveForward -= joystickInput.y;
+                moveRight += joystickInput.x;
+            }
+
+            const hasMoveInput = Math.hypot(moveForward, moveRight)  0.05;
+            if (isSitting && hasMoveInput) {
+                standUpFromBench();
+            }
+
+            const stateLabelEl = document.getElementById('char-state-label');
+            const stateDotEl = document.getElementById('char-state-dot');
+
+            if (isSitting) {
+                stamina = Math.min(100, stamina + dt  14);
+                updateStaminaUI();
+                stateLabelEl.textContent = '狀態：坐下休憩';
+                stateDotEl.className = 'w-2 h-2 rounded-full bg-amber-300';
+                return;
+            }
+
+            const wantSprint = (keys['ShiftLeft']  keys['ShiftRight']) && hasMoveInput && stamina  2;
+            const speedBoost = buffTimer  0  1.28  1.0;
+            const baseSpeed = wantSprint  10.2  6.2;
+            const moveSpeed = baseSpeed  speedBoost;
+
+            if (hasMoveInput) {
+                 根據相機方位角計算世界移動向量
+                const forwardVec = new THREE.Vector3(-Math.sin(camYaw), 0, -Math.cos(camYaw));
+                const rightVec = new THREE.Vector3(Math.cos(camYaw), 0, -Math.sin(camYaw));
+
+                const dir = new THREE.Vector3()
+                    .addScaledVector(forwardVec, moveForward)
+                    .addScaledVector(rightVec, moveRight)
+                    .normalize();
+
+                const nextX = charState.pos.x + dir.x  moveSpeed  dt;
+                const nextZ = charState.pos.z + dir.z  moveSpeed  dt;
+                const resolved = resolvesCollision(nextX, nextZ);
+                charState.pos.x = resolved.x;
+                charState.pos.z = resolved.z;
+
+                 平滑轉向移動方向
+                const targetYaw = Math.atan2(dir.x, dir.z);
+                let diff = targetYaw - charState.yaw;
+                while (diff  Math.PI) diff -= Math.PI  2;
+                while (diff  -Math.PI) diff += Math.PI  2;
+                charState.yaw += diff  Math.min(1, dt  12);
+
+                if (wantSprint) {
+                    stamina = Math.max(0, stamina - dt  18);
+                } else {
+                    stamina = Math.min(100, stamina + dt  6);
+                }
+                updateStaminaUI();
+
+                 步行擺臂擺腿與腳步聲
+                charState.walkCycle += dt  (wantSprint  15  10);
+                const swing = Math.sin(charState.walkCycle)  (wantSprint  0.85  0.55);
+                leftLeg.rotation.x = swing;
+                rightLeg.rotation.x = -swing;
+                leftArm.rotation.x = -swing  0.85;
+                rightArm.rotation.x = swing  0.85;
+
+                if (charState.onGround) {
+                    charState.stepSoundTimer -= dt  (wantSprint  1.55  1.0);
+                    if (charState.stepSoundTimer = 0) {
+                        townAudio.playFootstep(wantSprint);
+                        charState.stepSoundTimer = 0.42;
+                    }
+                }
+            } else {
+                stamina = Math.min(100, stamina + dt  10);
+                updateStaminaUI();
+                leftLeg.rotation.x = 0.82;
+                rightLeg.rotation.x = 0.82;
+                leftArm.rotation.x = 0.82;
+                rightArm.rotation.x = 0.82;
+            }
+
+             垂直跳躍與重力
+            if (!charState.onGround) {
+                charState.pos.y += charState.velY  dt;
+                charState.velY -= 22.0  dt;
+                if (charState.pos.y = 0.05) {
+                    charState.pos.y = 0.05;
+                    charState.velY = 0;
+                    charState.onGround = true;
+                    townAudio.playLand();
+                }
+            }
+
+            characterGroup.position.copy(charState.pos);
+            characterGroup.rotation.y = charState.yaw;
+            buffRingMesh.visible = buffTimer  0;
+            if (buffTimer  0) buffRingMesh.rotation.z += dt  3;
+
+             更新狀態文字
+            if (!charState.onGround) {
+                stateLabelEl.textContent = '狀態：跳躍中';
+                stateDotEl.className = 'w-2 h-2 rounded-full bg-sky-400';
+            } else if (hasMoveInput && wantSprint) {
+                stateLabelEl.textContent = '狀態：疾速奔跑';
+                stateDotEl.className = 'w-2 h-2 rounded-full bg-amber-400';
+            } else if (hasMoveInput) {
+                stateLabelEl.textContent = '狀態：小鎮漫步';
+                stateDotEl.className = 'w-2 h-2 rounded-full bg-emerald-400';
+            } else {
+                stateLabelEl.textContent = '狀態：站立待命';
+                stateDotEl.className = 'w-2 h-2 rounded-full bg-slate-300';
+            }
+        }
+
+        function updateCameraFollow() {
+            const target = new THREE.Vector3(charState.pos.x, charState.pos.y + 1.35, charState.pos.z);
+            const horizDist = Math.cos(camPitch)  camDistance;
+            const vertDist = Math.sin(camPitch)  camDistance;
+
+            camera.position.set(
+                target.x + Math.sin(camYaw)  horizDist,
+                target.y + vertDist,
+                target.z + Math.cos(camYaw)  horizDist
+            );
+            camera.lookAt(target);
+        }
+
+        function updateInteractionsAndPrompts(elapsed) {
+             1. 星星光點靠近自動收集與浮動旋轉
+            starlightOrbs.forEach(orb = {
+                if (!orb.visible) return;
+                orb.rotation.y = elapsed  2.2 + orb.userData.phase;
+                orb.position.y = orb.userData.baseY + Math.sin(elapsed  2.6 + orb.userData.phase)  0.18;
+                const d = charState.pos.distanceTo(orb.position);
+                if (d  1.85) {
+                    collectStarlightOrb(orb);
+                }
+            });
+
+             2. 互動地標距離偵測與 2D 投影提示
+            let closest = null;
+            let closestDist = Infinity;
+
+            interactivePoints.forEach(pt = {
+                pt.beacon.rotation.y = elapsed  2.0;
+                pt.beacon.position.y = pt.y + Math.sin(elapsed  3.0)  0.14;
+
+                const dist = Math.hypot(charState.pos.x - pt.x, charState.pos.z - pt.z);
+                if (dist = pt.radius && dist  closestDist) {
+                    closest = pt;
+                    closestDist = dist;
+                }
+
+                 投影至螢幕
+                const proj = new THREE.Vector3(pt.x, pt.y + 0.45, pt.z).project(camera);
+                if (proj.z  1) {
+                    pt.tag.style.opacity = '0';
+                } else {
+                    const sx = (proj.x  0.5 + 0.5)  window.innerWidth;
+                    const sy = (-proj.y  0.5 + 0.5)  window.innerHeight;
+                    pt.tag.style.left = `${sx}px`;
+                    pt.tag.style.top = `${sy}px`;
+                    pt.tag.style.opacity = dist = pt.radius  '1'  '0.65';
+                }
+            });
+
+            nearbyInteractable = closest;
+            const ctxBtn = document.getElementById('context-interact-btn');
+            if (closest && !isSitting) {
+                ctxBtn.classList.remove('hidden');
+                document.getElementById('context-interact-label').textContent = `${closest.prompt}（${closest.name}）`;
+            } else {
+                ctxBtn.classList.add('hidden');
+            }
+        }
+
+         迷你雷達繪製
+        const radarCanvas = document.getElementById('radar-canvas');
+        const radarCtx = radarCanvas.getContext('2d');
+
+        function drawMiniRadar() {
+            const w = radarCanvas.width;
+            const h = radarCanvas.height;
+            radarCtx.clearRect(0, 0, w, h);
+
+            const scale = (w  0.44)  25;
+            const cx = w  2;
+            const cy = h  2;
+
+             廣場圓圈
+            radarCtx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
+            radarCtx.lineWidth = 1;
+            radarCtx.beginPath();
+            radarCtx.arc(cx, cy, 9.5  scale, 0, Math.PI  2);
+            radarCtx.stroke();
+
+             互動地標點
+            interactivePoints.forEach(pt = {
+                const px = cx + pt.x  scale;
+                const py = cy + pt.z  scale;
+                radarCtx.fillStyle = '#fbbf24';
+                radarCtx.beginPath();
+                radarCtx.arc(px, py, 2.6, 0, Math.PI  2);
+                radarCtx.fill();
+            });
+
+             未收集星星光點
+            starlightOrbs.forEach(orb = {
+                if (!orb.visible) return;
+                const ox = cx + orb.position.x  scale;
+                const oy = cy + orb.position.z  scale;
+                radarCtx.fillStyle = '#fef08a';
+                radarCtx.fillRect(ox - 1.5, oy - 1.5, 3, 3);
+            });
+
+             角色位置與朝向箭頭
+            const rx = cx + charState.pos.x  scale;
+            const ry = cy + charState.pos.z  scale;
+            radarCtx.save();
+            radarCtx.translate(rx, ry);
+            radarCtx.rotate(-charState.yaw);
+            radarCtx.fillStyle = '#38bdf8';
+            radarCtx.beginPath();
+            radarCtx.moveTo(0, -5.5);
+            radarCtx.lineTo(4, 4);
+            radarCtx.lineTo(0, 2);
+            radarCtx.lineTo(-4, 4);
+            radarCtx.closePath();
+            radarCtx.fill();
+            radarCtx.restore();
+        }
+
+        const clock = new THREE.Clock();
+        function animate() {
+            requestAnimationFrame(animate);
+            const dt = Math.min(0.05, clock.getDelta());
+            const elapsed = clock.getElapsedTime();
+
+            currentSkyHex.lerp(targetSkyHex, 0.04);
+            scene.background.copy(currentSkyHex);
+
+            updateCharacter(dt, elapsed);
+            updateCameraFollow();
+            updateInteractionsAndPrompts(elapsed);
+
+             噴泉水波與許願火花
+            if (fountainWaterMesh) {
+                fountainWaterMesh.position.y = 0.5 + Math.sin(elapsed  3.2)  0.025;
+            }
+            for (let i = fountainSparkles.length - 1; i = 0; i--) {
+                const sp = fountainSparkles[i];
+                sp.position.x += sp.userData.vx;
+                sp.position.y += sp.userData.vy;
+                sp.position.z += sp.userData.vz;
+                sp.userData.vy -= 0.0025;
+                sp.userData.life -= dt  1.1;
+                sp.scale.setScalar(Math.max(0.01, sp.userData.life));
+                if (sp.userData.life = 0) {
+                    scene.remove(sp);
+                    sp.geometry.dispose();
+                    sp.material.dispose();
+                    fountainSparkles.splice(i, 1);
+                }
+            }
+
+             鐘樓擺動與擴散光環
+            if (chimeBellMesh && chimeBellMesh.userData.swing) {
+                chimeBellMesh.rotation.z = Math.sin(elapsed  22)  chimeBellMesh.userData.swing;
+                chimeBellMesh.userData.swing = 0.94;
+            }
+            for (let i = chimeRipples.length - 1; i = 0; i--) {
+                const r = chimeRipples[i];
+                r.userData.scale += dt  6.5;
+                r.userData.opacity -= dt  0.85;
+                r.scale.setScalar(r.userData.scale);
+                r.material.opacity = Math.max(0, r.userData.opacity);
+                if (r.userData.opacity = 0) {
+                    scene.remove(r);
+                    r.geometry.dispose();
+                    r.material.dispose();
+                    chimeRipples.splice(i, 1);
+                }
+            }
+
+             環境微粒緩慢飄動
+            if (ambientParticles) {
+                ambientParticles.rotation.y = elapsed  0.025;
+            }
+
+            drawMiniRadar();
+            renderer.render(scene, camera);
+        }
+
+        window.onload = function () {
+            lucide.createIcons();
+            initTownScene();
+        };
+    script
+body
+html
